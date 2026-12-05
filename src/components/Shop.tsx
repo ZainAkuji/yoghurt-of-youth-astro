@@ -120,6 +120,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
   const subP = SUB_PRICING[size];
   const subNow = flavour === "PLN" ? subP.plnNow : subP.flavNow;
   const regularPrice = flavour === "PLN" ? subP.plnWas : subP.flavWas;
+  const bottlePrice = (flavour === "PLN" ? PLAIN_PRICE_PENCE : FLAVOURED_PRICE_PENCE) / 100;
   const pack = packOption(size, flavour);
   const inBasket = Number($cart[pack.id] || 0) > 0;
   // Pay now includes this pack once if it hasn't already been added.
@@ -231,7 +232,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               <div className="mt-5 ml-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <span className="text-3xl font-bold text-slate-900">
-                    {gbp(buyMode === "subscribe" ? subNow : regularPrice)}
+                    {gbp(buyMode === "subscribe" ? subNow : bottlePrice)}
                   </span>
                   {buyMode === "subscribe" && (
                     <>
@@ -245,7 +246,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                 <p className="mt-1 text-sm text-slate-500">
                   {buyMode === "subscribe"
                     ? `${size} × 250ml bottles every week`
-                    : `${size} × 250ml bottles · one-time purchase`}
+                    : `per 250ml bottle · pack of ${size}`}
                 </p>
               </div>
 
