@@ -1,6 +1,7 @@
-import { computeTotals, PRODUCTS, SUB_PRICING, FREE_DELIVERY_BOTTLES, MIN_ORDER_BOTTLES } from "../../lib/pricing";
+import { computeTotals, PRODUCTS, SUB_PRICING, FREE_DELIVERY_BOTTLES } from "../../lib/pricing";
 import React, { useEffect, useMemo, useState } from "react";
 import { useStore } from "@nanostores/react";
+import { unpackBasket } from "../../lib/packs";
 import { cart as cartStore } from "../stores/cart";
 import { sendCAPIEvent, newEventId } from "../capi";
 import {
@@ -27,11 +28,7 @@ const FLAVOUR_NAMES: Record<string, string> = {
 
 export default function Checkout() {
   const $cart = useStore(cartStore);
-  const cart = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const [k, v] of Object.entries($cart)) m[k] = Number(v || 0);
-    return m;
-  }, [$cart]);
+  const cart = useMemo(() => unpackBasket($cart).bottles, [$cart]);
 
   // Read mode + plan from URL
   const [mode, setMode] = useState<"oneoff" | "subscription">("oneoff");
@@ -83,7 +80,7 @@ export default function Checkout() {
 
   const normalizedPostcode = postcode.trim().toUpperCase();
   const fullAddress = [streetAddress.trim(), townCity.trim(), normalizedPostcode].filter(Boolean).join(", ");
-  const valid = isSubscription ? true : (bottles >= MIN_ORDER_BOTTLES && !!date);
+  const valid = isSubscription || (bottles > 0 && !!date);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
@@ -240,7 +237,10 @@ export default function Checkout() {
         )}
       </div>
 
-      {!isSubscription && qtyTotal > 0 && (
+      {!isSubscription && bottles === 0 && (
+        <p className="mt-6 text-sm text-slate-700">Your basket is empty. <a href="/shop" className="underline">Choose a pack</a> to get started.</p>
+      )}
+      {!isSubscription && bottles > 0 && (
         <div className="mt-6 rounded-2xl bg-slate-50 border border-slate-200 p-5 text-sm text-slate-700">
           <div className="font-semibold text-slate-900 mb-3">Order summary</div>
           <div className="space-y-1">{lines.map((l,i)=>(<div key={i}>• {l}</div>))}</div>
@@ -256,7 +256,7 @@ export default function Checkout() {
       {error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
 
       <div className="mt-6 flex flex-col sm:flex-row gap-3">
-        <button disabled={sending} onClick={startCheckout} className="sm:w-90 h-12 rounded-2xl px-1 text-sm font-semibold text-white bg-[#635BFF] hover:bg-[#5147ff] transition flex items-center justify-center disabled:opacity-60">
+        <button disabled={sending || !valid} onClick={startCheckout} className="sm:w-90 h-12 rounded-2xl px-1 text-sm font-semibold text-white bg-[#635BFF] hover:bg-[#5147ff] transition flex items-center justify-center disabled:opacity-60">
           <img src="/stripe_logo.png" alt="Stripe" className="h-14" />
           <span className="text-white mr-2">·</span>
           <span>{sending ? "Processing…" : isSubscription ? "Subscribe" : `Pay ${gbp(total)}`}</span>

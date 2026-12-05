@@ -1,7 +1,8 @@
 import { persistentMap } from "@nanostores/persistent";
 import { atom } from "nanostores";
+import { unpackBasket } from "../../lib/packs";
 
-// The cart: a map of product id -> quantity, stored as strings in localStorage.
+// Quantities count packs for pack IDs, or individual bottles for older SKU entries.
 // persistentMap automatically syncs this to localStorage under the "yoy_cart:" prefix
 // and keeps every page/island in sync.
 export type Cart = Record<string, string>;
@@ -29,9 +30,9 @@ export function clearCart() {
   cart.set({});
 }
 
-// Total number of bottles in the cart (sum of all quantities)
+// The header badge always counts bottles, including mixed packs.
 export function totalCount(c: Cart): number {
-  return Object.values(c).reduce((sum, v) => sum + Number(v || 0), 0);
+  return Object.values(unpackBasket(c).bottles).reduce((sum, qty) => sum + qty, 0);
 }
 
 // Signal to open the basket drawer (used by the header to open the drawer

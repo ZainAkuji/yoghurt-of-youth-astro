@@ -1,3 +1,4 @@
+import { unpackBasket } from "../../lib/packs";
 import { computeTotals, FREE_DELIVERY_BOTTLES } from "../../lib/pricing";
 import React, { useEffect, useState } from "react";
 import { useStore } from "@nanostores/react";
@@ -7,6 +8,7 @@ const gbp = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", c
 const cn = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
 const FLAVOUR_STYLE: Record<string, { bg: string; emoji: string }> = {
+  MIX: { bg: "bg-pink-400/25", emoji: "🍓🥭" },
   PLN: { bg: "bg-white/15", emoji: "🥛" },
   BFC: { bg: "bg-rose-900/40", emoji: "🍫" },
   STR: { bg: "bg-pink-500/35", emoji: "🍓" },
@@ -36,9 +38,8 @@ export default function CartDrawer() {
     }
   }, []);
 
-  const cart: Record<string, number> = {};
-  for (const [k, v] of Object.entries($cart)) cart[k] = Number(v || 0);
-  const { items, qtyTotal, merchTotal, deliveryFee, total } = computeTotals(cart);
+  const { lines, bottles } = unpackBasket($cart);
+  const { qtyTotal, merchTotal, deliveryFee, total } = computeTotals(bottles);
 
   function pay() {
     window.location.href = "/checkout";
@@ -56,22 +57,22 @@ export default function CartDrawer() {
         </div>
         <div className="mt-4 text-white overflow-y-auto max-h-[calc(100%-5rem)] pr-2">
           <div className="space-y-4">
-            {items.length === 0 && <p className="text-sm text-white/60">Your basket is empty.</p>}
-            {items.map((i) => (
+            {lines.length === 0 && <p className="text-sm text-white/60">Your basket is empty.</p>}
+            {lines.map((i) => (
               <div key={i.id} className="flex gap-3">
-                <div className={cn("w-16 h-12 rounded-lg ring-1 ring-white/20 flex items-center justify-center text-2xl", FLAVOUR_STYLE[i.id]?.bg || "bg-black/30")}>
-                  <span>{FLAVOUR_STYLE[i.id]?.emoji || "❓"}</span>
+                <div className={cn("w-16 h-12 rounded-lg ring-1 ring-white/20 flex items-center justify-center text-2xl", FLAVOUR_STYLE[i.flavour]?.bg || "bg-black/30")}>
+                  <span>{FLAVOUR_STYLE[i.flavour]?.emoji || "❓"}</span>
                 </div>
                 <div className="flex-1">
                   <div className="flex justify-between text-sm">
-                    <div><div className="font-medium text-white">{i.name}</div><div className="text-white/60">{i.size}</div></div>
-                    <div className="font-medium text-white/90">£{(i.qty * i.price).toFixed(2)}</div>
+                    <div><div className="font-medium text-white">{i.label}</div><div className="text-white/60">{i.detail}</div></div>
+                    <div className="font-medium text-white/90">{gbp(computeTotals(i.contents).merchPence * i.qty / 100)}</div>
                   </div>
                   <div className="mt-2 flex items-center gap-2">
-                    <button type="button" onClick={() => storeAddQty(i.id, -1)}
+                    <button type="button" aria-label={`Remove one: ${i.label}`} onClick={() => storeAddQty(i.id, -1)}
                       className="w-7 h-7 grid place-items-center rounded-lg bg-white/10 border border-white/20 text-white hover:bg-white/20 transition text-sm leading-none">−</button>
                     <span className="w-6 text-center text-sm font-semibold">{i.qty}</span>
-                    <button type="button" onClick={() => storeAddQty(i.id, 1)}
+                    <button type="button" aria-label={`Add one: ${i.label}`} onClick={() => storeAddQty(i.id, 1)}
                       className="w-7 h-7 grid place-items-center rounded-lg bg-white text-slate-900 hover:bg-slate-200 transition text-sm leading-none">+</button>
                   </div>
                 </div>
@@ -81,13 +82,10 @@ export default function CartDrawer() {
               <div className="flex justify-between"><span>Bottles</span><span>{qtyTotal}</span></div>
               <div className="flex justify-between"><span>Subtotal</span><span>{gbp(merchTotal)}</span></div>
               <div className="flex justify-between"><span>Delivery</span><span>{qtyTotal >= FREE_DELIVERY_BOTTLES ? "FREE" : gbp(deliveryFee)}</span></div>
-              {qtyTotal > 0 && qtyTotal < 3 && (
-                <div className="text-amber-300 text-xs pt-1">Minimum order is 3 bottles</div>
-              )}
               <div className="flex justify-between font-semibold text-white pt-1"><span>Total</span><span>{gbp(total)}</span></div>
             </div>
             <div className="flex gap-2">
-              <button onClick={pay} disabled={qtyTotal < 3} className={cn("flex-1 rounded-2xl px-5 py-3 text-sm font-semibold transition", qtyTotal >= 3 ? "bg-white text-slate-900 hover:bg-amber-300" : "bg-white/10 text-white/40 cursor-not-allowed")}>Pay</button>
+              <button onClick={pay} disabled={qtyTotal === 0} className={cn("flex-1 rounded-2xl px-5 py-3 text-sm font-semibold transition", qtyTotal > 0 ? "bg-white text-slate-900 hover:bg-amber-300" : "bg-white/10 text-white/40 cursor-not-allowed")}>Pay</button>
               <button onClick={() => storeClear()} className="rounded-2xl border border-white/30 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10 transition">Clear</button>
             </div>
           </div>

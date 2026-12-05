@@ -1,7 +1,7 @@
 import { nextDispatchISO, formatDateUK, formatDispatchDate, strainForDispatch } from "../../lib/dispatch.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import Stripe from "stripe";
-import { computeTotals, isValidCart, MIN_ORDER_BOTTLES } from "../../lib/pricing.js";
+import { computeTotals, isValidCart } from "../../lib/pricing.js";
 
 // Persistent Stripe Product for the yoghurt (coupons' applies_to targets this)
 const YOGHURT_PRODUCT_ID = "prod_Uo4XG1pLRRdGwC";
@@ -50,8 +50,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const totals = computeTotals(cart, validGiftStrQty);
     const { merchPence, deliveryPence, totalPence } = totals;
 
-    if (totals.bottles < MIN_ORDER_BOTTLES || !Number.isSafeInteger(totalPence) || totalPence > 99_999_999) {
-      return res.status(400).json({ error: "Please order at least 3 bottles and check your quantities." });
+    if (totals.bottles === 0) return res.status(400).json({ error: "Your basket is empty." });
+    if (!Number.isSafeInteger(totalPence) || totalPence > 99_999_999) {
+      return res.status(400).json({ error: "Please check the quantities in your basket." });
     }
 
     const orderLines = totals.items.map(({ name, qty }) => `${name} × ${qty}`);

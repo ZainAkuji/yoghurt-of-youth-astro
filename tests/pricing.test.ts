@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Stripe from "stripe";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { PACK_FLAVOURS, PACK_SIZES, packOption, unpackBasket } from "../lib/packs.js";
 import { computeTotals, isValidCart, SUB_PRICING, subscriptionWeeklyPence } from "../lib/pricing.js";
 
 // Dummy credentials only. Every Stripe method used here is mocked below.
@@ -31,7 +32,7 @@ async function invoke(handler: typeof checkout, body: unknown) {
 
 const cases = [
   // Quantity, merchandise pence, delivery pence; all plain.
-  [0, 0, 0], [3, 597, 350], [4, 796, 350], [5, 995, 350],
+  [0, 0, 0], [1, 199, 350], [2, 398, 350], [3, 597, 350], [4, 796, 350], [5, 995, 350],
   [6, 1194, 495], [7, 1393, 495], [8, 1592, 495], [9, 1791, 495], [10, 1990, 495], [13, 2587, 495],
   [14, 2786, 0], [15, 2985, 0], [21, 4179, 0], [35, 6965, 0],
 ];
@@ -56,6 +57,36 @@ test("all three flavours cost 209p; mixed quantities qualify together", () => {
   assert.equal(computeTotals({ PLN: 5, BFC: 3, STR: 3, MNG: 2 }).deliveryPence, 495);
   assert.equal(computeTotals({ PLN: 2, STR: 1, BFC: 1, MNG: 1 }).totalPence, 1375);
   assert.equal(computeTotals({ STR: 5 }).totalPence, 1395);
+});
+
+test("all 20 one-off packs contain the advertised bottles and charge full price", () => {
+  assert.deepEqual(PACK_SIZES, [4, 7, 14, 21]);
+  assert.deepEqual([...PACK_FLAVOURS].sort(), ["BFC", "MIX", "MNG", "PLN", "STR"]);
+  const expectedMix = {
+    4: { BFC: 1, STR: 2, MNG: 1 }, 7: { BFC: 2, STR: 3, MNG: 2 },
+    14: { BFC: 4, STR: 6, MNG: 4 }, 21: { BFC: 6, STR: 9, MNG: 6 },
+  };
+  for (const size of PACK_SIZES) {
+    for (const flavour of PACK_FLAVOURS) {
+      const pack = packOption(size, flavour);
+      const { bottles } = unpackBasket({ [pack.id]: "1" });
+      assert.deepEqual(bottles, flavour === "MIX" ? expectedMix[size] : { [flavour]: size });
+      const totals = computeTotals(bottles);
+      assert.equal(totals.bottles, size);
+      assert.equal(totals.merchPence, size * (flavour === "PLN" ? 199 : 209));
+      assert.equal(totals.deliveryPence, size === 4 ? 350 : size === 7 ? 495 : 0);
+    }
+  }
+});
+
+test("an existing bottle basket and multiple new packs keep their quantities on reload", () => {
+  const basket = {
+    PLN: "2", [packOption(4, "MIX").id]: "2", [packOption(7, "STR").id]: "1",
+  };
+  const { lines, bottles } = unpackBasket(basket);
+  assert.equal(lines.length, 3);
+  assert.deepEqual(bottles, { PLN: 2, BFC: 2, STR: 11, MNG: 2 });
+  assert.equal(computeTotals(bottles).totalPence, 3533);
 });
 
 test("a gift bottle counts for fulfilment but does not unlock free delivery", () => {
@@ -90,7 +121,7 @@ test("checkout charges the shared prices and derives email/profit metadata from 
     sent.push(params);
     return { id: "cs_test", url: "https://example.test/checkout" };
   });
-  for (const [qty, merchandise, delivery] of cases.filter(([qty]) => qty >= 3)) {
+  for (const [qty, merchandise, delivery] of cases.filter(([qty]) => qty > 0)) {
     const result = await invoke(checkout, {
       cart: { PLN: qty },
       // Deliberately wrong/stale totals and lines must never control the charge.
@@ -109,6 +140,16 @@ test("checkout charges the shared prices and derives email/profit metadata from 
     assert.equal(params.allow_promotion_codes, true);
     assert.equal(params.line_items?.[0].price_data?.product, "prod_Uo4XG1pLRRdGwC");
   }
+  // Two 7-packs pay one full-price merchandise charge and jointly qualify for free delivery.
+  const { bottles } = unpackBasket({ [packOption(7, "PLN").id]: "1", [packOption(7, "MIX").id]: "1" });
+  assert.equal((await invoke(checkout, { cart: bottles })).status, 200);
+  const packs = sent.at(-1)!;
+  assert.equal(packs.mode, "payment");
+  assert.equal(packs.line_items?.[0].price_data?.unit_amount, 2856);
+  assert.equal(packs.metadata?.delivery_fee, "0");
+  assert.equal(packs.metadata?.bottles, "14");
+  assert.deepEqual(JSON.parse(String(packs.metadata?.order_lines)), ["PLN × 7", "BFC × 2", "STR × 3", "MNG × 2"]);
+
   await invoke(checkout, { cart: { PLN: 13 }, gift_code: "YOY25" });
   const gift = sent.at(-1)!;
   assert.equal(gift.metadata?.bottles, "14");
@@ -123,13 +164,13 @@ test("checkout charges the shared prices and derives email/profit metadata from 
   assert.equal(smallGift.line_items?.[1].price_data?.unit_amount, 350);
 });
 
-test("invalid quantities and orders below the minimum never reach Stripe", async (t) => {
+test("invalid quantities and empty or gift-only orders never reach Stripe", async (t) => {
   const create = t.mock.method(sessionsPrototype, "create", () => { throw new Error("Must not reach Stripe"); });
   for (const cart of [null, [], { PLN: -3 }, { PLN: 3.5 }, { PLN: "3" }, { UNKNOWN: 14 }]) {
     assert.equal(isValidCart(cart), false);
     assert.equal((await invoke(checkout, { cart })).status, 400);
   }
-  for (const cart of [{}, { PLN: 2 }, { PLN: Number.MAX_SAFE_INTEGER }]) {
+  for (const cart of [{}, { PLN: 0 }, { PLN: Number.MAX_SAFE_INTEGER }]) {
     assert.equal((await invoke(checkout, { cart, gift_code: "YOY25" })).status, 400);
   }
   assert.equal(create.mock.callCount(), 0);

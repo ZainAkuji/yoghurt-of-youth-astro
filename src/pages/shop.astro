@@ -2,6 +2,7 @@
 import Layout from "../layouts/Layout.astro";
 import Shop from "../components/Shop.tsx";
 import { nextDispatchISO } from "../config/dispatch";
+import { PACK_SIZES, PACK_FLAVOURS } from "../../lib/packs";
 import { PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE } from "../../lib/pricing";
 
 const productSchema = {
@@ -17,9 +18,9 @@ const productSchema = {
   "offers": {
     "@type": "AggregateOffer",
     "priceCurrency": "GBP",
-    "offerCount": 4,
-    "lowPrice": (PLAIN_PRICE_PENCE / 100).toFixed(2),
-    "highPrice": (FLAVOURED_PRICE_PENCE / 100).toFixed(2),
+    "offerCount": PACK_SIZES.length * PACK_FLAVOURS.length,
+    "lowPrice": (Math.min(...PACK_SIZES) * PLAIN_PRICE_PENCE / 100).toFixed(2),
+    "highPrice": (Math.max(...PACK_SIZES) * FLAVOURED_PRICE_PENCE / 100).toFixed(2),
     "availability": "https://schema.org/InStock",
     "url": "https://yoghurtofyouth.co.uk/shop"
   }
@@ -28,7 +29,7 @@ const productSchema = {
 
 <Layout
   title="Buy L. reuteri Yoghurt Online UK | Yoghurt of Youth"
-  description="Order live L. reuteri probiotic yoghurt online, pick your flavours or subscribe weekly. Lactose-free, over 100 billion CFU, chilled next-day UK delivery."
+  description="Order live L. reuteri probiotic yoghurt online in packs of 4, 7, 14 or 21. Choose one flavour or a mixed pack, once or weekly. Lactose-free, over 100 billion CFU, chilled next-day UK delivery."
   productSchema={productSchema}
 >
   <Shop client:load initialDispatchISO={nextDispatchISO()} />

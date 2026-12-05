@@ -1,8 +1,9 @@
 // Shared by the shop, basket, checkout and Stripe endpoints.
 // Calculate in whole pence; convert to pounds only for display/metadata.
+import { PACK_SIZES } from "./packs.js";
+
 export const PLAIN_PRICE_PENCE = 199;
 export const FLAVOURED_PRICE_PENCE = 209;
-export const MIN_ORDER_BOTTLES = 3;
 export const FREE_DELIVERY_BOTTLES = 14;
 export const SMALL_DELIVERY_MAX_BOTTLES = 5;
 export const SMALL_DELIVERY_PENCE = 350;
@@ -38,7 +39,7 @@ export function computeTotals(cart: Record<string, number>, giftStrQty = 0) {
   const bottles = plainQty + flavQty;
   const qtyTotal = bottles + giftStrQty;
   const merchPence = items.reduce((sum, i) => sum + i.qty * i.pricePence, 0);
-  // Gift bottles do not count towards minimum order or free delivery.
+  // Only purchased bottles count towards free delivery.
   const deliveryPence = deliveryPenceForQty(bottles);
   const totalPence = merchPence + deliveryPence;
 
@@ -51,7 +52,7 @@ export function computeTotals(cart: Record<string, number>, giftStrQty = 0) {
   };
 }
 
-export const SUBSCRIPTION_TIERS = [4, 7, 14, 21] as const;
+export const SUBSCRIPTION_TIERS = PACK_SIZES;
 const SUB_DISCOUNTS: Record<number, number> = { 4: 5, 7: 10, 14: 15, 21: 20 };
 type SubscriptionPricing = {
   discount: number; delivery: number;

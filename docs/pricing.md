@@ -1,16 +1,17 @@
-# Pricing (delivery updated 27 October 2026)
+# Pack sizes, pricing and delivery
 
-`lib/pricing.ts` is the source of truth for bottle prices, delivery charges and subscription discounts. It is imported by the shop, basket, checkout, product schema and Stripe checkout endpoints.
+`lib/pricing.ts` is the source of truth for bottle prices, delivery charges and subscription discounts. The shop, basket, checkout, product schema and Stripe checkout endpoints use those prices. Pack sizes and the actual bottles in each one-off pack are defined in `lib/packs.ts`.
 
 ## One-off orders
 
 - Plain: £1.99 per 250ml bottle.
 - Black Forest Chocolate, Strawberry and Mango: £2.09 per 250ml bottle.
-- Minimum order: 3 purchased bottles, with mixed flavours allowed.
+- Choose 4, 7, 14 or 21 bottles in Plain, Strawberry, Black Forest Chocolate, Mango or Mixed. Mixed uses the same split as subscriptions (e.g. a 7-pack is 2 BFC, 3 STR and 2 MNG).
+- A basket can contain several packs. Delivery is calculated once on the total number of purchased bottles. Existing baskets of individual bottles can still check out; an empty basket cannot.
 - Every purchased bottle is charged; the 7-for-6 offer has been removed.
-- Delivery: £3.50 for 3–5 bottles, £4.95 for 6–13 bottles, free for 14 or more.
+- Delivery: £3.50 for up to 5 bottles, £4.95 for 6–13 bottles, free for 14 or more.
 - Existing Stripe promotion codes remain available at secure checkout. Delivery stays a separate line so yoghurt-only coupons do not discount delivery.
-- The separate YOY25 gift remains; gift bottles do not qualify an order for the minimum quantity or free delivery.
+- The separate YOY25 gift remains; a gift alone cannot be purchased and does not count towards free delivery.
 
 The server validates quantities and calculates prices itself, ignoring totals or order lines sent by the browser. Amounts are calculated in pence to avoid rounding drift. Fulfilment/email metadata comes from these same quantities and totals. `SMALL_DELIVERY_MAX_BOTTLES` controls the small-order cutoff in both the calculation and the shop's delivery labels/FAQ.
 
@@ -20,7 +21,7 @@ The server validates quantities and calculates prices itself, ignoring totals or
 
 | Bottles shipped (including gifts) | Actual delivery cost |
 | --- | --- |
-| 3–5 | £5.06 |
+| 1–5 | £5.06 |
 | 6–8 | £7.59 |
 | 9–14 | £7.77 |
 | 15+ | £7.95 |
@@ -60,18 +61,14 @@ Pricing tests exercise delivery boundaries, mixed baskets, gift bottles, large o
 
 Preview `/shop` and `/checkout` locally with `npm run dev`. The plain Astro dev server does not serve the Vercel Stripe endpoints; a complete Stripe test checkout needs a Vercel preview or a correctly configured `vercel dev` environment with test credentials.
 
-Examples of one-off plain baskets, including delivery:
+One-off pack prices, including delivery when ordered on their own:
 
-| Bottles | Total |
-| --- | --- |
-| 3 | £9.47 |
-| 5 | £13.45 |
-| 6 | £16.89 |
-| 7 | £18.88 |
-| 10 | £24.85 |
-| 13 | £30.82 |
-| 14 | £27.86 |
-| 15 | £29.85 |
+| Bottles | Plain | Flavoured or mixed |
+| --- | --- | --- |
+| 4 | £11.46 | £11.86 |
+| 7 | £18.88 | £19.58 |
+| 14 | £27.86 | £29.26 |
+| 21 | £41.79 | £43.89 |
 
 As requested, the free-delivery threshold is based on the total number of purchased bottles, regardless of flavour.
 

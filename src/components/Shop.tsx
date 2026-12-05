@@ -1,5 +1,6 @@
-import { computeTotals, SUB_PRICING, PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE, MIN_ORDER_BOTTLES, FREE_DELIVERY_BOTTLES, SMALL_DELIVERY_MAX_BOTTLES, SMALL_DELIVERY_PENCE, STANDARD_DELIVERY_PENCE } from "../../lib/pricing";
-import React, { useEffect, useMemo, useState } from "react";
+import { computeTotals, SUB_PRICING, PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE, FREE_DELIVERY_BOTTLES, SMALL_DELIVERY_MAX_BOTTLES, SMALL_DELIVERY_PENCE, STANDARD_DELIVERY_PENCE } from "../../lib/pricing";
+import { useState } from "react";
+import { FLAVOUR_NAMES, PACK_FLAVOURS, PACK_SIZES, mixDescription, packOption, unpackBasket, type PackFlavour, type PackSize } from "../../lib/packs";
 import { useStore } from "@nanostores/react";
 import {
   cart as cartStore,
@@ -22,6 +23,68 @@ const gbp = (n: number) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(n);
 const cn = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
+const FLAVOUR_STYLE: Record<PackFlavour, string> = {
+  PLN: "bg-slate-100 border-slate-200",
+  STR: "bg-rose-100 border-rose-300",
+  BFC: "bg-pink-100 border-amber-800",
+  MNG: "bg-amber-100 border-amber-300",
+  MIX: "bg-gradient-to-r from-pink-100 via-rose-100 to-amber-100 border-slate-200",
+};
+
+function PackPicker({ size, flavour, subscription, onSize, onFlavour }: {
+  size: PackSize; flavour: PackFlavour; subscription: boolean;
+  onSize: (size: PackSize) => void; onFlavour: (flavour: PackFlavour) => void;
+}) {
+  const pricing = SUB_PRICING[size];
+  return (
+    <>
+      <p id="pack-size-label" className="mt-5 ml-3 text-sm font-semibold text-slate-900">
+        {subscription ? "Bottles per week" : "Bottles per order"}
+      </p>
+      <div role="group" aria-labelledby="pack-size-label" className="mt-2 grid grid-cols-2 xs:grid-cols-4 gap-2">
+        {PACK_SIZES.map((n) => (
+          <button key={n} type="button" aria-pressed={size === n} onClick={() => onSize(n)}
+            className={cn("rounded-xl border-2 px-2 py-3 text-center transition",
+              size === n ? "border-slate-900 bg-slate-50" : "border-slate-200 hover:border-slate-300")}>
+            <span className="block text-base font-bold text-slate-900">{n}</span>
+            <span className="block text-[11px] text-slate-600">bottles</span>
+            {subscription && (
+              <>
+                <span className="mt-1 block text-xs font-semibold text-emerald-600">Save {SUB_PRICING[n].discount}%</span>
+                {SUB_PRICING[n].delivery === 0 && <span className="block text-xs font-semibold text-emerald-600">Free delivery</span>}
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <p id="pack-flavour-label" className="mt-5 ml-3 text-sm font-semibold text-slate-900">Flavour</p>
+      <div role="group" aria-labelledby="pack-flavour-label" className="mt-2 grid grid-cols-2 gap-2">
+        {PACK_FLAVOURS.map((id) => {
+          const regular = id === "PLN" ? pricing.plnWas : pricing.flavWas;
+          const discounted = id === "PLN" ? pricing.plnNow : pricing.flavNow;
+          return (
+            <button key={id} type="button" aria-pressed={flavour === id} onClick={() => onFlavour(id)}
+              className={cn("rounded-2xl border-2 px-3 py-2.5 text-left transition",
+                id === "MIX" && "col-span-2",
+                flavour === id ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200 hover:border-slate-300",
+                FLAVOUR_STYLE[id])}>
+              <span className="flex items-baseline justify-between gap-2 text-sm font-bold text-slate-900">
+                <span>{id === "MIX" ? "Mixed" : id}</span>
+                <span>{gbp(subscription ? discounted : regular)}</span>
+              </span>
+              <span className="flex items-baseline justify-between gap-2 text-xs text-slate-600">
+                <span>{id === "MIX" ? mixDescription(size) : FLAVOUR_NAMES[id]}</span>
+                {subscription && <span className="text-slate-400 line-through">{gbp(regular)}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 // ===================== MAIN SHOP ISLAND =====================
 export default function Shop({ initialDispatchISO }: { initialDispatchISO: string }) {
   const $cart = useStore(cartStore);
@@ -32,12 +95,13 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
 
   // ----- New two-column selection state -----
   const [buyMode, setBuyMode] = useState<"oneoff" | "subscribe">("oneoff");
-  const [stepper, setStepper] = useState<Record<string, number>>({ PLN: 0, BFC: 0, STR: 0, MNG: 0 });
+  const [size, setSize] = useState<PackSize>(7);
+  const [flavour, setFlavour] = useState<PackFlavour>("PLN");
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
 
   // Subscribe: go to checkout page in subscription mode for the selected flavour
   function subscribeNow() {
-    window.location.href = `/checkout?mode=subscription&plan=${subFlavour}&tier=${subTier}`;
+    window.location.href = `/checkout?mode=subscription&plan=${flavour}&tier=${size}`;
   }
 
   function trackAddToCart(contentName: string, value: number, numItems: number) {
@@ -53,62 +117,18 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
   const nextWeekBrand = strainForDispatch(addCalendarDays(dispatchISO, 7));
   const weekAfterBrand = strainForDispatch(addCalendarDays(dispatchISO, 14));
 
-  // ----- Subscription state -----
-  const [subTier, setSubTier] = useState<4 | 7 | 14 | 21>(7);
-  const [subFlavour, setSubFlavour] = useState<string>("PLN");
+  const subP = SUB_PRICING[size];
+  const subNow = flavour === "PLN" ? subP.plnNow : subP.flavNow;
+  const regularPrice = flavour === "PLN" ? subP.plnWas : subP.flavWas;
+  const pack = packOption(size, flavour);
+  const inBasket = Number($cart[pack.id] || 0) > 0;
+  // Pay now includes this pack once if it hasn't already been added.
+  const checkoutBasket = inBasket ? $cart : { ...$cart, [pack.id]: "1" };
+  const m = computeTotals(unpackBasket(checkoutBasket).bottles);
 
-  const MIX_AT: Record<number, string> = {
-    4: "1 BFC, 2 STR, 1 MNG",
-    7: "2 BFC, 3 STR, 2 MNG",
-    14: "4 BFC, 6 STR, 4 MNG",
-    21: "6 BFC, 9 STR, 6 MNG",
-  };
-
-  const subP = SUB_PRICING[subTier];
-  const subIsPlain = subFlavour === "PLN";
-  const subNow = subIsPlain ? subP.plnNow : subP.flavNow;
-  const subWas = subIsPlain ? subP.plnWas : subP.flavWas;
-
-  const SUB_FLAVOURS = [
-    { id: "PLN", name: "Plain", cls: "bg-slate-100 border-slate-200", txt: "text-slate-900", sub: "text-slate-600", was: "text-slate-400" },
-    { id: "BFC", name: "Black Forest Chocolate", cls: "bg-pink-100 border-amber-800", txt: "text-slate-900", sub: "text-slate-600", was: "text-slate-400" },
-    { id: "STR", name: "Strawberry", cls: "bg-rose-100 border-rose-300", txt: "text-slate-900", sub: "text-slate-600", was: "text-slate-400" },
-    { id: "MNG", name: "Mango", cls: "bg-amber-100 border-amber-300", txt: "text-slate-900", sub: "text-slate-600", was: "text-slate-400" },
-    { id: "MIX", name: "Mixed", cls: "bg-gradient-to-r from-pink-100 via-rose-100 to-amber-100 border-slate-200", txt: "text-slate-900", sub: "text-slate-600", was: "text-slate-400" },
-  ];
-
-  // ----- One-off stepper state -----
-  const s = computeTotals(stepper);
-
-  // Cart + stepper — what the customer will actually pay for
-  const merged: Record<string, number> = {};
-  for (const [k, v] of Object.entries($cart)) merged[k] = Number(v || 0);
-  for (const [k, v] of Object.entries(stepper)) merged[k] = (merged[k] || 0) + v;
-  const m = computeTotals(merged);
-
-  const short = Math.max(0, 3 - m.bottles);
-  const canAdd = s.bottles >= 1;
-  const canPay = m.bottles >= 3;
-
-  const QUICK = [3, 7, 10, 14];
-
-  const quickFill = (n: number) =>
-    setStepper({ PLN: n, BFC: 0, STR: 0, MNG: 0 });
-
-  const FLAVOURS = [
-    { id: "PLN", name: "Plain", price: gbp(PLAIN_PRICE_PENCE / 100), cls: "bg-slate-100 border-slate-300", txt: "text-slate-900", sub: "text-slate-600" },
-    { id: "BFC", name: "Black Forest Chocolate", price: gbp(FLAVOURED_PRICE_PENCE / 100), cls: "bg-pink-100 border-amber-800", txt: "text-slate-900", sub: "text-slate-600" },
-    { id: "STR", name: "Strawberry", price: gbp(FLAVOURED_PRICE_PENCE / 100), cls: "bg-rose-100 border-rose-300", txt: "text-slate-900", sub: "text-slate-600" },
-    { id: "MNG", name: "Mango", price: gbp(FLAVOURED_PRICE_PENCE / 100), cls: "bg-amber-100 border-amber-300", txt: "text-slate-900", sub: "text-slate-600" },
-  ];
-
-  const bump = (id: string, d: number) =>
-    setStepper((p) => ({ ...p, [id]: Math.max(0, (p[id] || 0) + d) }));
-
-  function addStepperToCart() {
-    for (const [id, n] of Object.entries(stepper)) if (n > 0) storeAddQty(id, n);
-    trackAddToCart("Mixed", s.merchTotal, s.bottles);
-    setStepper({ PLN: 0, BFC: 0, STR: 0, MNG: 0 });
+  function addPack() {
+    storeAddQty(pack.id, 1);
+    trackAddToCart(pack.label, regularPrice, size);
   }
 
   return (
@@ -211,11 +231,11 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               <div className="mt-5 ml-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <span className="text-3xl font-bold text-slate-900">
-                    {buyMode === "subscribe" ? gbp(subNow) : gbp(PLAIN_PRICE_PENCE / 100)}
+                    {gbp(buyMode === "subscribe" ? subNow : regularPrice)}
                   </span>
                   {buyMode === "subscribe" && (
                     <>
-                      <span className="text-lg text-slate-400 line-through">{gbp(subWas)}</span>
+                      <span className="text-lg text-slate-400 line-through">{gbp(regularPrice)}</span>
                       <span className="rounded-full bg-slate-900 text-white text-xs font-semibold px-3 py-1">
                         Save {subP.discount}%
                       </span>
@@ -224,8 +244,8 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                 </div>
                 <p className="mt-1 text-sm text-slate-500">
                   {buyMode === "subscribe"
-                    ? `${subTier} × 250ml bottles every week`
-                    : "per 250ml bottle of plain"}
+                    ? `${size} × 250ml bottles every week`
+                    : `${size} × 250ml bottles · one-time purchase`}
                 </p>
               </div>
 
@@ -247,6 +267,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               <div className="mt-5 flex flex-col gap-3">
                 <button
                   type="button"
+                  aria-pressed={buyMode === "oneoff"}
                   onClick={() => setBuyMode("oneoff")}
                   className={cn("text-left rounded-2xl border-2 px-4 py-3 transition", buyMode === "oneoff" ? "border-slate-900 bg-slate-50" : "border-slate-200 hover:border-slate-300")}
                 >
@@ -257,6 +278,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                 </button>
                 <button
                   type="button"
+                  aria-pressed={buyMode === "subscribe"}
                   onClick={() => setBuyMode("subscribe")}
                   className={cn("text-left rounded-2xl border-2 px-4 py-3 transition", buyMode === "subscribe" ? "border-slate-900 bg-slate-50" : "border-slate-200 hover:border-slate-300")}
                 >
@@ -273,48 +295,17 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                 </button>
               </div>
 
+              <PackPicker size={size} flavour={flavour} subscription={buyMode === "subscribe"}
+                onSize={setSize} onFlavour={setFlavour} />
+
               {/* ============ ONE-OFF ============ */}
               {buyMode === "oneoff" && (
-                <>                  
-                  {/* Flavour pills */}
-                  <div className="mt-5 grid grid-cols-2 gap-3">
-                    {FLAVOURS.map((f) => (
-                      <div key={f.id} className={cn("rounded-2xl border-2 px-3 py-3", f.cls)}>
-                        <div className="flex items-baseline justify-between">
-                          <span className={cn("text-sm font-bold", f.txt)}>{f.id}</span>
-                          <span className={cn("text-xs", f.sub)}>{f.price}</span>
-                        </div>
-                        <p className={cn("text-xs mb-2", f.sub)}>{f.name}</p>
-                        <div className="flex items-center justify-between">
-                          <button type="button" onClick={() => bump(f.id, -1)}
-                            className="w-8 h-8 grid place-items-center rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition text-lg leading-none">−</button>
-                          <span className={cn("text-base font-bold w-8 text-center", f.txt)}>{stepper[f.id] || 0}</span>
-                          <button type="button" onClick={() => bump(f.id, 1)}
-                            className="w-8 h-8 grid place-items-center rounded-lg bg-slate-900 text-white hover:bg-slate-700 transition text-lg leading-none">+</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Minimum order */}
-                  <div className="mt-3 ml-3 flex items-stretch justify-between gap-3">
-                    <div>
-                      <p className="text-sm text-slate-600">Minimum order of 3 bottles</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setStepper({ PLN: 0, BFC: 0, STR: 0, MNG: 0 })}
-                      className="shrink-0 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
-                    >
-                      Clear all
-                    </button>
-                  </div>
-
+                <>
                   {/* Delivery tier pills */}
                   <p className="mt-5 ml-3 text-sm text-slate-900">Chilled next-day delivery charge:</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {[
-                      { label: `${MIN_ORDER_BOTTLES}–${SMALL_DELIVERY_MAX_BOTTLES} bottles`, value: gbp(SMALL_DELIVERY_PENCE / 100), active: m.bottles >= MIN_ORDER_BOTTLES && m.bottles <= SMALL_DELIVERY_MAX_BOTTLES },
+                      { label: `Up to ${SMALL_DELIVERY_MAX_BOTTLES} bottles`, value: gbp(SMALL_DELIVERY_PENCE / 100), active: m.bottles <= SMALL_DELIVERY_MAX_BOTTLES },
                       { label: `${SMALL_DELIVERY_MAX_BOTTLES + 1}–${FREE_DELIVERY_BOTTLES - 1} bottles`, value: gbp(STANDARD_DELIVERY_PENCE / 100), active: m.bottles > SMALL_DELIVERY_MAX_BOTTLES && m.bottles < FREE_DELIVERY_BOTTLES },
                       { label: `${FREE_DELIVERY_BOTTLES}+ bottles`, value: "FREE", active: m.bottles >= FREE_DELIVERY_BOTTLES },
                     ].map((d) => (
@@ -336,7 +327,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                       <span>Delivery</span><span>{m.bottles >= FREE_DELIVERY_BOTTLES ? "FREE" : gbp(m.deliveryFee)}</span>
                     </div>
                     <div className="flex justify-between font-bold text-slate-900 text-base mt-1 pt-2 border-t border-slate-200">
-                      <span>Total</span><span>{gbp(m.total)}</span>
+                      <span>{!inBasket && Object.keys($cart).length > 0 ? "Basket total with this pack" : "Total"}</span><span>{gbp(m.total)}</span>
                     </div>
                   </div>
 
@@ -352,24 +343,13 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
 
                   {/* Buy buttons */}
                   <div className="mt-4 flex flex-col gap-3">
-                    {!canPay && (
-                      <p className="text-center text-sm font-semibold text-amber-600">
-                        {m.bottles === 0
-                          ? "Add at least 3 bottles to continue"
-                          : `Add ${short} more bottle${short > 1 ? "s" : ""} to continue`}
-                      </p>
-                    )}
-                    <button type="button" disabled={!canAdd}
-                      onClick={() => { addStepperToCart(); drawerOpenStore.set(true); }}
-                      className={cn("w-full rounded-2xl px-6 py-3.5 text-sm font-bold transition flex items-center justify-center gap-2",
-                        canAdd ? "bg-slate-900 text-white hover:bg-slate-700" : "bg-slate-100 text-slate-400 cursor-not-allowed")}>
-                      <span>Add to basket</span>
-                      {canAdd && <><span className="opacity-50">·</span><span>{gbp(s.merchTotal)}</span></>}
+                    <button type="button" onClick={() => { addPack(); drawerOpenStore.set(true); }}
+                      className="w-full rounded-2xl bg-slate-900 text-white hover:bg-slate-700 px-6 py-3.5 text-sm font-bold transition flex items-center justify-center gap-2">
+                      <span>{inBasket ? "Add another pack" : "Add to basket"}</span>
+                      <span className="opacity-50">·</span><span>{gbp(regularPrice)}</span>
                     </button>
-                    <button type="button" disabled={!canPay}
-                      onClick={() => { if (s.bottles > 0) addStepperToCart(); window.location.href = "/checkout"; }}
-                      className={cn("w-full rounded-2xl px-6 py-3.5 text-sm font-bold transition",
-                        canPay ? "bg-amber-400 text-slate-900 hover:bg-amber-300" : "bg-slate-100 text-slate-400 cursor-not-allowed")}>
+                    <button type="button" onClick={() => { if (!inBasket) addPack(); window.location.href = "/checkout"; }}
+                      className="w-full rounded-2xl bg-amber-400 text-slate-900 hover:bg-amber-300 px-6 py-3.5 text-sm font-bold transition">
                       Pay now
                     </button>
                   </div>
@@ -379,66 +359,6 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               {/* ============ SUBSCRIBE ============ */}
               {buyMode === "subscribe" && (
                 <>
-                  {/* Tier pills */}
-                  <p className="mt-5 ml-3 text-sm font-semibold text-slate-900">Bottles per week</p>
-                  <div className="mt-2 grid grid-cols-2 xs:grid-cols-4 gap-2">
-                    {[4, 7, 14, 21].map((t) => {
-                      const p = SUB_PRICING[t];
-                      const active = subTier === t;
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setSubTier(t as 4 | 7 | 14 | 21)}
-                          className={cn(
-                            "rounded-xl border-2 px-2 py-3 text-center transition",
-                            active ? "border-slate-900 bg-slate-50" : "border-slate-200 hover:border-slate-300"
-                          )}
-                        >
-                          <p className="text-base font-bold text-slate-900">{t}</p>
-                          <p className="text-[11px] text-slate-600">bottles</p>
-                          <p className="mt-1 text-xs font-semibold text-emerald-600">Save {p.discount}%</p>
-                          {t === 14 && <p className="text-xs font-semibold text-emerald-600">Free delivery</p>}
-                          {t === 21 && <p className="text-xs font-semibold text-emerald-600">Free delivery</p>}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Flavour pills */}
-                  <p className="mt-5 ml-3 text-sm font-semibold text-slate-900">Flavour</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {SUB_FLAVOURS.map((f, i) => {
-                      const active = subFlavour === f.id;
-                      const isPln = f.id === "PLN";
-                      const now = isPln ? subP.plnNow : subP.flavNow;
-                      const was = isPln ? subP.plnWas : subP.flavWas;
-                      const isMix = f.id === "MIX";
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setSubFlavour(f.id)}
-                          className={cn(
-                            "rounded-2xl border-2 px-3 py-2.5 text-left transition",
-                            isMix && i === SUB_FLAVOURS.length - 1 ? "col-span-2" : "",
-                            active ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200 hover:border-slate-300",
-                            f.cls
-                          )}
-                        >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className={cn("text-sm font-bold", f.txt)}>{f.id}</span>
-                            <span className={cn("text-sm font-bold", f.txt)}>{gbp(now)}</span>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className={cn("text-xs", f.sub)}>{isMix ? MIX_AT[subTier] : f.name}</span>
-                            <span className={cn("text-xs line-through", f.was)}>{gbp(was)}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
                   {/* Delivery pills */}
                   <p className="mt-5 ml-3 text-sm font-semibold text-slate-900">Chilled next-day delivery charge</p>
                   <div className="mt-2 grid grid-cols-2 xs:grid-cols-4 gap-2">
@@ -447,7 +367,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                         key={tier}
                         className={cn(
                           "rounded-xl border-2 px-2 py-2 text-center transition",
-                          subTier === Number(tier) ? "border-slate-900 bg-slate-50" : "border-slate-200 opacity-60"
+                          size === Number(tier) ? "border-slate-900 bg-slate-50" : "border-slate-200 opacity-60"
                         )}
                       >
                         <p className="text-[11px] text-slate-600">{tier} bottles</p>
@@ -461,10 +381,10 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                   {/* Running total */}
                   <div className="mt-5 rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-sm">
                     <div className="flex justify-between text-slate-700">
-                      <span>{subTier} bottles · {subFlavour}</span><span>{gbp(subNow)}</span>
+                      <span>{size} bottles · {flavour}</span><span>{gbp(subNow)}</span>
                     </div>
                     <div className="flex justify-between text-emerald-600">
-                      <span>Subscriber saving ({subP.discount}%)</span><span>−{gbp(subWas - subNow)}</span>
+                      <span>Subscriber saving ({subP.discount}%)</span><span>−{gbp(regularPrice - subNow)}</span>
                     </div>
                     <div className="flex justify-between text-slate-700">
                       <span>Delivery</span><span>{subP.delivery === 0 ? "FREE" : gbp(subP.delivery)}</span>
@@ -525,7 +445,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                   body: (
                     <>
                       <p>Choose from <strong>PLN</strong> (plain), <strong>BFC</strong> (black forest chocolate), <strong>STR</strong> (strawberry), and <strong>MNG</strong> (mango).</p>
-                      <p className="mt-2">Order any quantity from <strong>3 bottles</strong> upwards, mixing flavours however you like.</p>
+                      <p className="mt-2">Choose a pack of <strong>4, 7, 14 or 21 bottles</strong> in one flavour, or choose Mixed for a selection of strawberry, black forest chocolate and mango. You can add more than one pack to your basket.</p>
                       <p className="mt-2">Plain yoghurt is <strong>{gbp(PLAIN_PRICE_PENCE / 100)}</strong> per bottle; all flavoured yoghurts are <strong>{gbp(FLAVOURED_PRICE_PENCE / 100)}</strong> per bottle.</p>
                     </>
                   ),
@@ -535,7 +455,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                   title: "Delivery & dispatch",
                   body: (
                     <>
-                      <p>Chilled next-day delivery: <strong>{gbp(SMALL_DELIVERY_PENCE / 100)}</strong> on {MIN_ORDER_BOTTLES}–{SMALL_DELIVERY_MAX_BOTTLES} bottles, <strong>{gbp(STANDARD_DELIVERY_PENCE / 100)}</strong> on {SMALL_DELIVERY_MAX_BOTTLES + 1}–{FREE_DELIVERY_BOTTLES - 1}, and <strong>free</strong> on {FREE_DELIVERY_BOTTLES} or more.</p>
+                      <p>Chilled next-day delivery: <strong>{gbp(SMALL_DELIVERY_PENCE / 100)}</strong> on up to {SMALL_DELIVERY_MAX_BOTTLES} bottles, <strong>{gbp(STANDARD_DELIVERY_PENCE / 100)}</strong> on {SMALL_DELIVERY_MAX_BOTTLES + 1}–{FREE_DELIVERY_BOTTLES - 1}, and <strong>free</strong> on {FREE_DELIVERY_BOTTLES} or more.</p>
                       <p className="mt-2">We ferment the day before dispatch and send orders on <strong>Mondays</strong> and <strong>Thursdays</strong> via next-day delivery. Bank holidays may shift your dispatch day. Order before 9pm Saturday for Monday dispatch, or before 9pm Tuesday for Thursday dispatch (UK time). The date shown at checkout accounts for holidays.</p>
                     </>
                   ),
