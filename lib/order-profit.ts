@@ -19,14 +19,13 @@ export function estimateOrderProfit(
     return null;
   }
 
-  const bottleCostPence = bottles * 50;
+  const bottleCostPence = bottles * 47;
   // Actual fulfilment cost, separate from the customer's delivery charge.
-  // bottles includes any free gift bottles, since those also need shipping.
   const deliveryCostPence =
-    bottles <= 5 ? 506 :
-    bottles <= 8 ? 759 :
-    bottles <= 14 ? 777 :
-    795;
+    bottles <= 4 ? 527 :
+    bottles <= 7 ? 773 :
+    bottles <= 14 ? 800 :
+    859;
 
   // Estimated Stripe fee from your spreadsheet.
   const stripeFeePence =
