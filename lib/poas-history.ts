@@ -8,6 +8,7 @@ export const POAS_START_DATE = "2026-09-29";
 const MARKETING_COSTS = [
   { from: "2026-09-28", pence: 1200 },
   { from: "2026-11-01", pence: 1500 },
+  { from: "2026-12-10", pence: 1800 },
 ];
 
 export function marketingSpend(day: string): number {
