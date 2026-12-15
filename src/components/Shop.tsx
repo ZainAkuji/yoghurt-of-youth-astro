@@ -359,7 +359,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                       }
                     }}
                       className="w-full rounded-2xl bg-amber-400 text-slate-900 hover:bg-amber-300 px-6 py-3.5 text-sm font-bold transition">
-                      Pay now
+                      Pay
                     </button>
                   </div>
                 </>
@@ -421,8 +421,6 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                       className="w-full rounded-2xl bg-slate-900 text-white px-6 py-3.5 text-sm font-bold hover:bg-slate-700 transition flex items-center justify-center gap-2"
                     >
                       <span>Subscribe</span>
-                      <span className="opacity-50">·</span>
-                      <span>{gbp(subNow + subP.delivery)} per week</span>
                     </button>
                   </div>
                 </>
