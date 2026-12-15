@@ -89,7 +89,7 @@ export default function Header({ brand, transparentHero = false }: { brand: stri
                 </div>
 
                 {/* Science dropdown */}
-                <div className="relative">
+                <div className="xs:relative">
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); setScienceOpen((o) => !o); }}
@@ -111,7 +111,7 @@ export default function Header({ brand, transparentHero = false }: { brand: stri
                   </button>
 
                   {scienceOpen && (
-                    <div className="absolute left-1/2 -translate-x-1/2 mt-4 w-60 rounded-xl bg-white border border-slate-200 shadow-xl py-2 z-50">
+                    <div className="absolute right-4 xs:right-auto xs:left-1/2 xs:-translate-x-1/2 mt-4 w-60 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl py-2 z-50">
                       <a href="/theory" className="block px-4 py-2 text-sm text-center text-slate-800 hover:bg-slate-100 hover:text-amber-500 transition-colors">
                         A Theory of Gut Dysbiosis
                       </a>
