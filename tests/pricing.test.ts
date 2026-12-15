@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Stripe from "stripe";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { PACK_FLAVOURS, PACK_SIZES, packOption, unpackBasket } from "../lib/packs.js";
+import { BASKET_ENABLED, PACK_FLAVOURS, PACK_SIZES, packOption, unpackBasket } from "../lib/packs.js";
 import { computeTotals, isValidCart, SUB_PRICING, subscriptionWeeklyPence } from "../lib/pricing.js";
 
 // Dummy credentials only. Every Stripe method used here is mocked below.
@@ -115,7 +115,7 @@ test("subscription totals retain percentage savings, without free bottles", () =
   assert.throws(() => subscriptionWeeklyPence("UNKNOWN", "7"));
 });
 
-test("checkout charges the shared prices and derives email/profit metadata from quantities", async (t) => {
+test("basket mode charges shared prices and derives email/profit metadata from quantities", { skip: !BASKET_ENABLED }, async (t) => {
   const sent: Stripe.Checkout.SessionCreateParams[] = [];
   t.mock.method(sessionsPrototype, "create", async (params: Stripe.Checkout.SessionCreateParams) => {
     sent.push(params);
@@ -162,6 +162,32 @@ test("checkout charges the shared prices and derives email/profit metadata from 
   assert.equal(smallGift.metadata?.delivery_fee, "3.5");
   assert.equal(smallGift.metadata?.total_paid, "13.45");
   assert.equal(smallGift.line_items?.[1].price_data?.unit_amount, 350);
+});
+
+test("direct checkout only buys the selected pack, even with a saved basket", { skip: BASKET_ENABLED }, async (t) => {
+  const sent: Stripe.Checkout.SessionCreateParams[] = [];
+  t.mock.method(sessionsPrototype, "create", async (params: Stripe.Checkout.SessionCreateParams) => {
+    sent.push(params);
+    return { id: "cs_test", url: "https://example.test/checkout" };
+  });
+  const oldBasket = { PLN: 14, STR: 7 };
+  for (const id of [null, "PLN", "pack:28:MIX", "pack:4:UNKNOWN"]) {
+    assert.equal((await invoke(checkout, { packId: id, cart: oldBasket })).status, 400);
+  }
+  assert.equal(sent.length, 0);
+  for (const size of PACK_SIZES) {
+    for (const flavour of PACK_FLAVOURS) {
+      const pack = packOption(size, flavour);
+      assert.equal((await invoke(checkout, { packId: pack.id, cart: oldBasket })).status, 200);
+      const session = sent.at(-1)!;
+      assert.equal(session.metadata?.bottles, String(size));
+      assert.equal(session.line_items?.[0].price_data?.unit_amount, size * (flavour === "PLN" ? 199 : 209));
+      assert.equal(session.line_items?.[1].price_data?.unit_amount, size === 4 ? 350 : size === 7 ? 495 : 0);
+      assert.equal(session.allow_promotion_codes, true);
+      assert.deepEqual(JSON.parse(String(session.metadata?.order_lines)).sort(),
+        Object.entries(pack.contents).map(([id, qty]) => `${id} × ${qty}`).sort());
+    }
+  }
 });
 
 test("invalid quantities and empty or gift-only orders never reach Stripe", async (t) => {

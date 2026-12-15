@@ -1,7 +1,7 @@
 import { computeTotals, PRODUCTS, SUB_PRICING, FREE_DELIVERY_BOTTLES } from "../../lib/pricing";
 import React, { useEffect, useMemo, useState } from "react";
 import { useStore } from "@nanostores/react";
-import { unpackBasket } from "../../lib/packs";
+import { BASKET_ENABLED, directCheckoutURL, singlePack, unpackBasket } from "../../lib/packs";
 import { cart as cartStore } from "../stores/cart";
 import { sendCAPIEvent, newEventId } from "../capi";
 import {
@@ -28,7 +28,9 @@ const FLAVOUR_NAMES: Record<string, string> = {
 
 export default function Checkout() {
   const $cart = useStore(cartStore);
-  const cart = useMemo(() => unpackBasket($cart).bottles, [$cart]);
+  const [packId, setPackId] = useState<string | null>(null);
+  const pack = singlePack(packId);
+  const cart = useMemo(() => BASKET_ENABLED ? unpackBasket($cart).bottles : (pack?.contents ?? {}), [$cart, pack]);
 
   // Read mode + plan from URL
   const [mode, setMode] = useState<"oneoff" | "subscription">("oneoff");
@@ -36,6 +38,7 @@ export default function Checkout() {
   const [subTier, setSubTier] = useState<string>("7");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    setPackId(params.get("pack"));
     if (params.get("mode") === "subscription") {
       setMode("subscription");
       setSubPlan(params.get("plan") || "PLN");
@@ -90,7 +93,7 @@ export default function Checkout() {
   const [icFired, setIcFired] = useState(false);
   useEffect(() => {
     if (!mounted || icFired) return;
-    if (!isSubscription && qtyTotal === 0) return; // wait for cart to hydrate
+    if (!isSubscription && bottles === 0) return; // wait for cart to hydrate
     const eventId = newEventId();
     const data = isSubscription
       ? { value: subWeekly, currency: "GBP", num_items: Number(subTier) }
@@ -110,7 +113,7 @@ export default function Checkout() {
   useEffect(() => {
     if (!mounted || klFired) return;
     if (isSubscription) return;            // one-off carts only
-    if (qtyTotal === 0) return;            // wait for cart to hydrate
+    if (bottles === 0) return;            // wait for cart to hydrate
     if (typeof window === "undefined") return;
     const klaviyo = ((window as any).klaviyo = (window as any).klaviyo || []);
     klaviyo.push(["track", "Started Checkout", {
@@ -122,7 +125,7 @@ export default function Checkout() {
         ItemPrice: i.price,
         RowTotal: Number((i.qty * i.price).toFixed(2)),
       })),
-      CheckoutURL: "https://yoghurtofyouth.co.uk/shop?cart=open",
+      CheckoutURL: BASKET_ENABLED || !pack ? "https://yoghurtofyouth.co.uk/shop?cart=open" : new URL(directCheckoutURL(pack.id), window.location.origin).href,
     }]);
     setKlFired(true);
   }, [mounted, klFired, isSubscription, qtyTotal, total, lines, totalsWithGift]);
@@ -167,7 +170,7 @@ export default function Checkout() {
       }
       const draft = { cart, totals: totalsWithGift, customer, delivery_method:"delivery", delivery_date_iso:date, delivery_date:formattedDate, delivery_window:deliveryWindow, note, lines, gift_code:normalizedGiftCode, gift_str_qty:giftStrQty, savedAt:Date.now(), provider:"stripe" };
       sessionStorage.setItem("yoy_checkout_draft", JSON.stringify(draft));
-      const res = await fetch("/api/stripe/create-checkout-session", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ cart, totals: totalsWithGift, lines, customer, delivery_method:"delivery", delivery_date:formattedDate, expected_dispatch_iso: date, delivery_window:deliveryWindow, note, gift_code:normalizedGiftCode, gift_str_qty:giftStrQty }) });
+      const res = await fetch("/api/stripe/create-checkout-session", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ packId, cart, totals: totalsWithGift, lines, customer, delivery_method:"delivery", delivery_date:formattedDate, expected_dispatch_iso: date, delivery_window:deliveryWindow, note, gift_code:normalizedGiftCode, gift_str_qty:giftStrQty }) });
       const text = await res.text(); let data:any={}; try{data=JSON.parse(text);}catch{}
       if (!res.ok) { setError(data?.error || "Checkout failed (server error)."); return; }
       if (data?.url) window.location.href = data.url; else setError("Stripe checkout failed.");
@@ -238,7 +241,7 @@ export default function Checkout() {
       </div>
 
       {!isSubscription && bottles === 0 && (
-        <p className="mt-6 text-sm text-slate-700">Your basket is empty. <a href="/shop" className="underline">Choose a pack</a> to get started.</p>
+        <p className="mt-6 text-sm text-slate-700">{BASKET_ENABLED ? "Your basket is empty." : "No pack selected."} <a href="/shop" className="underline">Choose a pack</a> to get started.</p>
       )}
       {!isSubscription && bottles > 0 && (
         <div className="mt-6 rounded-2xl bg-slate-50 border border-slate-200 p-5 text-sm text-slate-700">

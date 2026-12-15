@@ -50,9 +50,9 @@ test("checkout saves the selected weekday; stale dates require review; no existi
   assert.equal(params.subscription_data?.metadata?.dispatch_weekday, "Thursday");
   assert.equal(params.subscription_data?.trial_end, Date.parse("2026-10-29T21:00:00Z") / 1000);
   assert.match(JSON.stringify(params.custom_text), /29\/10\/2026.*Thursday/);
-  res = await run(checkout, { cart: { PLN: 7 }, delivery_date: "26/10/2026", expected_dispatch_iso: "2026-10-26" });
+  res = await run(checkout, { packId: "pack:7:PLN", cart: { PLN: 7 }, delivery_date: "26/10/2026", expected_dispatch_iso: "2026-10-26" });
   assert.equal(res.code, 409);
-  res = await run(checkout, { cart: { PLN: 7 }, delivery_date: "01/01/2000", expected_dispatch_iso: "2026-10-29" });
+  res = await run(checkout, { packId: "pack:7:PLN", cart: { PLN: 7 }, delivery_date: "01/01/2000", expected_dispatch_iso: "2026-10-29" });
   assert.equal(res.code, 200);
   assert.equal(sent[1].metadata?.delivery_date, "29/10/2026");
   t.mock.timers.setTime(new Date("2026-10-27T21:00:00Z").getTime());

@@ -1,3 +1,4 @@
+import { BASKET_ENABLED } from "../../lib/packs";
 import React from "react";
 import { useStore } from "@nanostores/react";
 import { cart, totalCount, openDrawer } from "../stores/cart";
@@ -142,7 +143,7 @@ export default function Header({ brand, transparentHero = false }: { brand: stri
               </div>
 
               {/* Basket button */}
-              <button
+              {BASKET_ENABLED && <button
                 type="button"
                 onClick={() => openDrawer()}
                 className={`flex items-center gap-2 h-[40px] px-4 rounded-xl transition-all leading-none border ${
@@ -155,7 +156,7 @@ export default function Header({ brand, transparentHero = false }: { brand: stri
                     {itemsCount}
                   </span>
                 )}
-              </button>
+              </button>}
             </nav>
           </div>
         </div>

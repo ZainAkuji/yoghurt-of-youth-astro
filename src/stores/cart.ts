@@ -1,13 +1,13 @@
 import { persistentMap } from "@nanostores/persistent";
 import { atom } from "nanostores";
-import { unpackBasket } from "../../lib/packs";
+import { BASKET_ENABLED, unpackBasket } from "../../lib/packs";
 
 // Quantities count packs for pack IDs, or individual bottles for older SKU entries.
 // persistentMap automatically syncs this to localStorage under the "yoy_cart:" prefix
 // and keeps every page/island in sync.
 export type Cart = Record<string, string>;
 
-export const cart = persistentMap<Cart>("yoy_cart:", {});
+export const cart = BASKET_ENABLED ? persistentMap<Cart>("yoy_cart:", {}) : atom<Cart>({});
 
 // --- helpers ---
 

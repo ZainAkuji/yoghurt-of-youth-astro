@@ -1,3 +1,6 @@
+// Switch to true to restore the saved basket, drawer and multi-pack checkout together.
+export const BASKET_ENABLED: boolean = false;
+
 export const PACK_SIZES = [4, 7, 14, 21] as const;
 export type PackSize = (typeof PACK_SIZES)[number];
 
@@ -45,6 +48,16 @@ for (const flavour of PACK_FLAVOURS) {
     id: flavour, flavour, size: 1, label: FLAVOUR_NAMES[flavour], detail: "250ml",
     contents: { [flavour]: 1 },
   });
+}
+
+// Only catalogue packs can start a direct checkout (never legacy bottle IDs).
+export function singlePack(id: unknown) {
+  const option = typeof id === "string" ? options.get(id) : undefined;
+  return option && option.size > 1 ? option : undefined;
+}
+
+export function directCheckoutURL(id: string) {
+  return "/checkout?pack=" + encodeURIComponent(id);
 }
 
 export function unpackBasket(stored: Readonly<Record<string, string>>) {

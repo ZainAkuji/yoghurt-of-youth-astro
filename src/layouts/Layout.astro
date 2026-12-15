@@ -3,6 +3,7 @@ import "../styles/global.css";
 import { PLAIN_PRICE_PENCE, FREE_DELIVERY_BOTTLES } from "../../lib/pricing";
 import Header from "../components/Header.tsx";
 import Footer from "../components/Footer.astro";
+import { BASKET_ENABLED } from "../../lib/packs";
 import CartDrawer from "../components/CartDrawer.tsx";
 
 interface Props {
@@ -170,7 +171,7 @@ const websiteSchema = {
 
     <!-- Header is interactive (scroll-shrink), so it runs as a React island -->
     <Header client:load brand="Yoghurt of Youth" transparentHero={transparentHero} />
-    <CartDrawer client:load />
+    {BASKET_ENABLED && <CartDrawer client:load />}
 
     <!-- Each page's unique content drops in here -->
     <slot />

@@ -1,6 +1,7 @@
 import { nextDispatchISO, formatDateUK, formatDispatchDate, strainForDispatch } from "../../lib/dispatch.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import Stripe from "stripe";
+import { BASKET_ENABLED, singlePack } from "../../lib/packs.js";
 import { computeTotals, isValidCart } from "../../lib/pricing.js";
 
 // Persistent Stripe Product for the yoghurt (coupons' applies_to targets this)
@@ -20,7 +21,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
 
   try {
-    const { cart, customer = {}, delivery_window, note, gift_code, expected_dispatch_iso } = (req.body || {}) as {
+    const { cart: basket, packId, customer = {}, delivery_window, note, gift_code, expected_dispatch_iso } = (req.body || {}) as {
+      packId?: string;
       cart: Record<string, number>;
       totals: any;
       customer?: { name?: string; email?: string; phone?: string; address?: string };
@@ -35,6 +37,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       delivery_method?: "delivery";
     };
 
+    // In direct mode the server prices exactly one known pack, regardless of saved/browser quantities.
+    const cart = BASKET_ENABLED ? basket : singlePack(packId)?.contents;
+    if (!BASKET_ENABLED && !cart) {
+      return res.status(400).json({ error: "Please return to the shop and choose a pack for this order." });
+    }
     if (!isValidCart(cart)) {
       return res.status(400).json({ error: "Invalid basket. Please refresh the shop and try again." });
     }

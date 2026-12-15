@@ -7,7 +7,7 @@
 - Plain: £1.99 per 250ml bottle.
 - Black Forest Chocolate, Strawberry and Mango: £2.09 per 250ml bottle.
 - Choose 4, 7, 14 or 21 bottles in Plain, Strawberry, Black Forest Chocolate, Mango or Mixed. Mixed uses the same split as subscriptions (e.g. a 7-pack is 2 BFC, 3 STR and 2 MNG).
-- A basket can contain several packs. Delivery is calculated once on the total number of purchased bottles. Existing baskets of individual bottles can still check out; an empty basket cannot.
+- One-off checkout buys exactly one selected pack. Earlier saved baskets are ignored. To restore the basket and multi-pack checkout, set `BASKET_ENABLED` to `true` in `lib/packs.ts` and redeploy.
 - Every purchased bottle is charged; the 7-for-6 offer has been removed.
 - Delivery: £3.50 for up to 5 bottles, £4.95 for 6–13 bottles, free for 14 or more.
 - Existing Stripe promotion codes remain available at secure checkout. Delivery stays a separate line so yoghurt-only coupons do not discount delivery.

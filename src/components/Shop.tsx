@@ -1,6 +1,6 @@
 import { computeTotals, SUB_PRICING, PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE, FREE_DELIVERY_BOTTLES, SMALL_DELIVERY_MAX_BOTTLES, SMALL_DELIVERY_PENCE, STANDARD_DELIVERY_PENCE } from "../../lib/pricing";
 import { useState } from "react";
-import { FLAVOUR_NAMES, PACK_FLAVOURS, PACK_SIZES, mixDescription, packOption, unpackBasket, type PackFlavour, type PackSize } from "../../lib/packs";
+import { BASKET_ENABLED, directCheckoutURL, FLAVOUR_NAMES, PACK_FLAVOURS, PACK_SIZES, mixDescription, packOption, unpackBasket, type PackFlavour, type PackSize } from "../../lib/packs";
 import { useStore } from "@nanostores/react";
 import {
   cart as cartStore,
@@ -125,7 +125,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
   const inBasket = Number($cart[pack.id] || 0) > 0;
   // Pay now includes this pack once if it hasn't already been added.
   const checkoutBasket = inBasket ? $cart : { ...$cart, [pack.id]: "1" };
-  const m = computeTotals(unpackBasket(checkoutBasket).bottles);
+  const m = computeTotals(BASKET_ENABLED ? unpackBasket(checkoutBasket).bottles : pack.contents);
 
   function addPack() {
     storeAddQty(pack.id, 1);
@@ -328,7 +328,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                       <span>Delivery</span><span>{m.bottles >= FREE_DELIVERY_BOTTLES ? "FREE" : gbp(m.deliveryFee)}</span>
                     </div>
                     <div className="flex justify-between font-bold text-slate-900 text-base mt-1 pt-2 border-t border-slate-200">
-                      <span>{!inBasket && Object.keys($cart).length > 0 ? "Basket total with this pack" : "Total"}</span><span>{gbp(m.total)}</span>
+                      <span>{BASKET_ENABLED && !inBasket && Object.keys($cart).length > 0 ? "Basket total with this pack" : "Total"}</span><span>{gbp(m.total)}</span>
                     </div>
                   </div>
 
@@ -344,12 +344,20 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
 
                   {/* Buy buttons */}
                   <div className="mt-4 flex flex-col gap-3">
-                    <button type="button" onClick={() => { addPack(); drawerOpenStore.set(true); }}
+                    {BASKET_ENABLED && <button type="button" onClick={() => { addPack(); drawerOpenStore.set(true); }}
                       className="w-full rounded-2xl bg-slate-900 text-white hover:bg-slate-700 px-6 py-3.5 text-sm font-bold transition flex items-center justify-center gap-2">
                       <span>{inBasket ? "Add another pack" : "Add to basket"}</span>
                       <span className="opacity-50">·</span><span>{gbp(regularPrice)}</span>
-                    </button>
-                    <button type="button" onClick={() => { if (!inBasket) addPack(); window.location.href = "/checkout"; }}
+                    </button>}
+                    <button type="button" onClick={() => {
+                      if (BASKET_ENABLED) {
+                        if (!inBasket) addPack();
+                        window.location.href = "/checkout";
+                      } else {
+                        trackAddToCart(pack.label, regularPrice, size);
+                        window.location.href = directCheckoutURL(pack.id);
+                      }
+                    }}
                       className="w-full rounded-2xl bg-amber-400 text-slate-900 hover:bg-amber-300 px-6 py-3.5 text-sm font-bold transition">
                       Pay now
                     </button>
@@ -446,7 +454,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                   body: (
                     <>
                       <p>Choose from <strong>PLN</strong> (plain), <strong>BFC</strong> (black forest chocolate), <strong>STR</strong> (strawberry), and <strong>MNG</strong> (mango).</p>
-                      <p className="mt-2">Choose a pack of <strong>4, 7, 14 or 21 bottles</strong> in one flavour, or choose Mixed for a selection of strawberry, black forest chocolate and mango. You can add more than one pack to your basket.</p>
+                      <p className="mt-2">Choose a pack of <strong>4, 7, 14 or 21 bottles</strong> in one flavour, or choose Mixed for a selection of strawberry, black forest chocolate and mango. {BASKET_ENABLED ? "You can add more than one pack to your basket." : "Each one-off order is for one pack."}</p>
                       <p className="mt-2">Plain yoghurt is <strong>{gbp(PLAIN_PRICE_PENCE / 100)}</strong> per bottle; all flavoured yoghurts are <strong>{gbp(FLAVOURED_PRICE_PENCE / 100)}</strong> per bottle.</p>
                     </>
                   ),
