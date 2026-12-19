@@ -1,4 +1,4 @@
-import { computeTotals, SUB_PRICING, PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE, FREE_DELIVERY_BOTTLES, SMALL_DELIVERY_MAX_BOTTLES, SMALL_DELIVERY_PENCE, STANDARD_DELIVERY_PENCE } from "../../lib/pricing";
+import { computeTotals, SUB_PRICING, PLAIN_PRICE_PENCE, FLAVOURED_PRICE_PENCE, FREE_DELIVERY_BOTTLES, deliveryPenceForQty } from "../../lib/pricing";
 import { useState } from "react";
 import { BASKET_ENABLED, directCheckoutURL, FLAVOUR_NAMES, PACK_FLAVOURS, PACK_SIZES, mixDescription, packOption, unpackBasket, type PackFlavour, type PackSize } from "../../lib/packs";
 import { useStore } from "@nanostores/react";
@@ -299,26 +299,27 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               <PackPicker size={size} flavour={flavour} subscription={buyMode === "subscribe"}
                 onSize={setSize} onFlavour={setFlavour} />
 
+              {/* Both purchase modes use the same delivery rates. */}
+              <p className="mt-5 ml-3 text-sm font-semibold text-slate-900">Chilled next-day delivery charge</p>
+              <div className="mt-2 grid grid-cols-2 xs:grid-cols-4 gap-2">
+                {PACK_SIZES.map((tier) => {
+                  const delivery = deliveryPenceForQty(tier);
+                  return (
+                    <div key={tier}
+                      className={cn("rounded-xl border-2 px-2 py-2 text-center transition",
+                        size === tier ? "border-slate-900 bg-slate-50" : "border-slate-200 opacity-60")}>
+                      <p className="text-[11px] text-slate-600">{tier} bottles</p>
+                      <p className={cn("text-sm font-bold", delivery === 0 ? "text-emerald-600" : "text-slate-900")}>
+                        {delivery === 0 ? "FREE" : gbp(delivery / 100)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
               {/* ============ ONE-OFF ============ */}
               {buyMode === "oneoff" && (
                 <>
-                  {/* Delivery tier pills */}
-                  <p className="mt-5 ml-3 text-sm text-slate-900">Chilled next-day delivery charge:</p>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {[
-                      { label: `Up to ${SMALL_DELIVERY_MAX_BOTTLES} bottles`, value: gbp(SMALL_DELIVERY_PENCE / 100), active: m.bottles <= SMALL_DELIVERY_MAX_BOTTLES },
-                      { label: `${SMALL_DELIVERY_MAX_BOTTLES + 1}–${FREE_DELIVERY_BOTTLES - 1} bottles`, value: gbp(STANDARD_DELIVERY_PENCE / 100), active: m.bottles > SMALL_DELIVERY_MAX_BOTTLES && m.bottles < FREE_DELIVERY_BOTTLES },
-                      { label: `${FREE_DELIVERY_BOTTLES}+ bottles`, value: "FREE", active: m.bottles >= FREE_DELIVERY_BOTTLES },
-                    ].map((d) => (
-                      <div key={d.label}
-                        className={cn("rounded-xl border-2 px-2 py-2 text-center transition",
-                          d.active ? "border-slate-900 bg-slate-50" : "border-slate-200 opacity-60")}>
-                        <p className="text-[11px] text-slate-600">{d.label}</p>
-                        <p className={cn("text-sm font-bold", d.value === "FREE" ? "text-emerald-600" : "text-slate-900")}>{d.value}</p>
-                      </div>
-                    ))}
-                  </div>
-
                   {/* Running total */}
                   <div className="mt-5 rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-sm">
                     <div className="flex justify-between text-slate-700">
@@ -368,25 +369,6 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
               {/* ============ SUBSCRIBE ============ */}
               {buyMode === "subscribe" && (
                 <>
-                  {/* Delivery pills */}
-                  <p className="mt-5 ml-3 text-sm font-semibold text-slate-900">Chilled next-day delivery charge</p>
-                  <div className="mt-2 grid grid-cols-2 xs:grid-cols-4 gap-2">
-                    {Object.entries(SUB_PRICING).map(([tier, pricing]) => (
-                      <div
-                        key={tier}
-                        className={cn(
-                          "rounded-xl border-2 px-2 py-2 text-center transition",
-                          size === Number(tier) ? "border-slate-900 bg-slate-50" : "border-slate-200 opacity-60"
-                        )}
-                      >
-                        <p className="text-[11px] text-slate-600">{tier} bottles</p>
-                        <p className={cn("text-sm font-bold", pricing.delivery === 0 ? "text-emerald-600" : "text-slate-900")}>
-                          {pricing.delivery === 0 ? "FREE" : gbp(pricing.delivery)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
                   {/* Running total */}
                   <div className="mt-5 rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-sm">
                     <div className="flex justify-between text-slate-700">
@@ -462,7 +444,7 @@ export default function Shop({ initialDispatchISO }: { initialDispatchISO: strin
                   title: "Delivery & dispatch",
                   body: (
                     <>
-                      <p>Chilled next-day delivery: <strong>{gbp(SMALL_DELIVERY_PENCE / 100)}</strong> on up to {SMALL_DELIVERY_MAX_BOTTLES} bottles, <strong>{gbp(STANDARD_DELIVERY_PENCE / 100)}</strong> on {SMALL_DELIVERY_MAX_BOTTLES + 1}–{FREE_DELIVERY_BOTTLES - 1}, and <strong>free</strong> on {FREE_DELIVERY_BOTTLES} or more.</p>
+                      <p>Chilled next-day delivery costs <strong>{gbp(deliveryPenceForQty(4) / 100)}</strong> for 4 bottles and <strong>{gbp(deliveryPenceForQty(7) / 100)}</strong> for 7 bottles. Delivery is <strong>free</strong> for {FREE_DELIVERY_BOTTLES} or more bottles.</p>
                       <p className="mt-2">We ferment the day before dispatch and send orders on <strong>Mondays</strong> and <strong>Thursdays</strong> via next-day delivery. Bank holidays may shift your dispatch day. Order before 9pm Saturday for Monday dispatch, or before 9pm Tuesday for Thursday dispatch (UK time). The date shown at checkout accounts for holidays.</p>
                     </>
                   ),
